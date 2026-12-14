@@ -6824,6 +6824,15 @@ dependencies = [
 ]
 
 [[package]]
+name = "photocraft-autoedit"
+version = "0.24.6"
+dependencies = [
+ "serde",
+ "serde_json",
+ "thiserror 2.0.21",
+]
+
+[[package]]
 name = "photocraft-automation"
 version = "0.24.6"
 dependencies = [
@@ -6867,7 +6876,9 @@ dependencies = [
  "craft-cms",
  "craft-image-codecs",
  "craft-psd",
+ "photocraft-autoedit",
  "photocraft-automation",
+ "photocraft-compose",
  "photocraft-doc",
  "photocraft-engine",
  "photocraft-format",

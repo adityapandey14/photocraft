@@ -36,6 +36,8 @@ pub(crate) enum Command {
     Batch(BatchArgs),
     Droplet(DropletArgs),
     Commands(CommandsArgs),
+    #[command(name = "autoedit")]
+    AutoEdit(AutoEditArgs),
     Mcp(McpArgs),
     Serve(ServeArgs),
 }
@@ -252,6 +254,112 @@ pub(crate) struct BatchArgs {
     pub(crate) export: ExportArgs,
 }
 
+/// Style Auto Edit: learn your editing style from examples, then edit whole folders of photos
+/// with it, unattended, keeping the originals
+///
+/// 1. `autoedit learn` measures your before/after pairs, finished reference photos, presets and a
+///    lookup table, and writes a style file.
+/// 2. `autoedit run` edits every photo in --in to that style and saves the results in --out. Each
+///    photo gets its own settings, planned from its brightness, contrast, colour, white balance,
+///    skin tones, noise and scene. The queue is kept in --out, so a stopped run resumes, and
+///    --watch keeps editing photos as they arrive.
+/// 3. `autoedit status` shows what is done, pending and failed.
+#[derive(Args)]
+pub(crate) struct AutoEditArgs {
+    #[command(subcommand)]
+    pub(crate) command: AutoEditCommand,
+}
+
+#[derive(Subcommand)]
+pub(crate) enum AutoEditCommand {
+    Learn(AutoLearnArgs),
+    Run(AutoRunArgs),
+    Status(AutoStatusArgs),
+}
+
+/// Learn an editing style and write it to a style file
+///
+/// Pairs are matched by file name: before/IMG_001.jpg with after/IMG_001.jpg (any extensions).
+/// Give at least one source. Only use presets and lookup tables you made or have the rights to use.
+#[derive(Args)]
+#[command(group(ArgGroup::new("source").args(["before", "references", "preset", "lut"]).required(true).multiple(true)))]
+pub(crate) struct AutoLearnArgs {
+    /// Folder of original photos, paired by name with --after
+    #[arg(long, value_name = "DIR", requires = "after")]
+    pub(crate) before: Option<PathBuf>,
+    /// Folder of the same photos as you edited them
+    #[arg(long, value_name = "DIR", requires = "before")]
+    pub(crate) after: Option<PathBuf>,
+    /// Folder of finished photos in the style you want
+    #[arg(long, value_name = "DIR")]
+    pub(crate) references: Option<PathBuf>,
+    /// A develop preset: RAW Develop Filter parameters as JSON, or an .xmp develop-settings file;
+    /// repeat for several
+    #[arg(long, value_name = "FILE", action = ArgAction::Append)]
+    pub(crate) preset: Vec<PathBuf>,
+    /// A colour lookup table (.cube, .3dl or .look) applied after each edit; kept inside the style
+    #[arg(long, value_name = "FILE")]
+    pub(crate) lut: Option<PathBuf>,
+    /// The style file to write
+    #[arg(long, value_name = "FILE")]
+    pub(crate) out: PathBuf,
+    /// Explicitly approve high-memory PSD/PSB imports within the hard memory budget
+    #[arg(long)]
+    pub(crate) approve_high_memory: bool,
+}
+
+/// Edit every photo in a folder to a learned style, saving the results in another folder
+///
+/// The originals are never changed: --out must be a different folder, and --in can't be inside it.
+/// Results keep their names (and, with --recursive, their subfolders); a name another photo
+/// already took gets -2, -3, ….
+#[derive(Args)]
+pub(crate) struct AutoRunArgs {
+    /// The style file from `autoedit learn`
+    #[arg(long, value_name = "FILE")]
+    pub(crate) style: PathBuf,
+    /// The folder of photos to edit
+    #[arg(long = "in", value_name = "DIR")]
+    pub(crate) in_dir: PathBuf,
+    /// The folder to save the edited photos in; also holds the job queue
+    #[arg(long, value_name = "DIR")]
+    pub(crate) out: PathBuf,
+    /// Include photos in subfolders
+    #[arg(long)]
+    pub(crate) recursive: bool,
+    /// How strongly to apply the style: 0 changes nothing, 1 as learned, up to 1.5
+    #[arg(long, value_name = "0-1.5", default_value_t = 1.0, value_parser = strength, allow_negative_numbers = true)]
+    pub(crate) strength: f32,
+    /// Photos to edit at the same time
+    #[arg(long, value_name = "1-16", default_value_t = 1, value_parser = clap::value_parser!(u16).range(1..=16))]
+    pub(crate) jobs: u16,
+    /// Keep running, looking for new photos in --in every SECONDS seconds
+    #[arg(long, value_name = "SECONDS", value_parser = clap::value_parser!(u64).range(1..))]
+    pub(crate) watch: Option<u64>,
+    /// Skip the check that measures each result and corrects its settings once
+    #[arg(long)]
+    pub(crate) no_refine: bool,
+    /// Times a failed photo is tried again on later runs
+    #[arg(long, value_name = "N", default_value_t = 2)]
+    pub(crate) retries: u32,
+    /// Explicitly approve high-memory PSD/PSB imports within the hard memory budget
+    #[arg(long)]
+    pub(crate) approve_high_memory: bool,
+    #[command(flatten)]
+    pub(crate) export: ExportArgs,
+}
+
+/// Show how a Style Auto Edit output folder's queue stands
+#[derive(Args)]
+pub(crate) struct AutoStatusArgs {
+    /// The --out folder of `autoedit run`
+    #[arg(long, value_name = "DIR")]
+    pub(crate) out: PathBuf,
+    /// Print JSON
+    #[arg(long)]
+    pub(crate) json: bool,
+}
+
 /// Run a droplet (File › Automate › Create Droplet) on images and folders
 #[derive(Args)]
 pub(crate) struct DropletArgs {
@@ -354,6 +462,8 @@ enum ValueError {
     Metadata,
     #[error("expected on or off")]
     OnOff,
+    #[error("expected a number from 0 to 1.5")]
+    Strength,
     #[error("expected a positive number")]
     PdfDpi,
     /// Why a `--bridge` value, or a PHOTOCRAFT_CONTROL_PORT value for `mcp`, is refused.
@@ -426,6 +536,10 @@ fn tiff_compression(s: &str) -> Result<TiffCompression, ValueError> {
 
 fn when_closed(s: &str) -> Result<photocraft_engine::prefs::WhenAppClosed, ValueError> {
     photocraft_engine::prefs::WhenAppClosed::parse(s).ok_or(ValueError::WhenClosed)
+}
+
+fn strength(s: &str) -> Result<f32, ValueError> {
+    s.parse::<f32>().ok().filter(|v| (0.0..=1.5).contains(v)).ok_or(ValueError::Strength)
 }
 
 fn on_off(s: &str) -> Result<bool, ValueError> {

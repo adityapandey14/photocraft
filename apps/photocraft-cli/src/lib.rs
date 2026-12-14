@@ -10,6 +10,7 @@ use clap::CommandFactory;
 
 mod actions;
 mod args;
+mod autoedit;
 mod automation;
 mod batch;
 mod document;
@@ -67,6 +68,7 @@ where
         Command::Batch(a) => batch(a, out, err),
         Command::Droplet(a) => droplet(a, out, err),
         Command::Commands(a) => commands(a, out),
+        Command::AutoEdit(a) => autoedit::autoedit(a, out, err),
         Command::Mcp(a) => mcp(a, err),
         Command::Serve(a) => serve(a, err),
     };
