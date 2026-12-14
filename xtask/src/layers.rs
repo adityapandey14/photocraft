@@ -41,6 +41,8 @@ pub const TABLE: &[(&str, Class)] = &[
     // IPP client for CUPS printing (pure Rust, no dependencies), used by `engine` on Unix.
     ("ipp", Class::Standalone),
     ("raw", Class::Standalone),
+    // Style Auto Edit's engine-independent core (analysis, style model, job queue), used by the CLI.
+    ("autoedit", Class::Standalone),
     ("affinity", Class::Standalone),
     ("adobe-assets", Class::Standalone),
     ("doc", Class::Layer(1)),

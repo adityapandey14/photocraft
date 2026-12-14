@@ -50,6 +50,7 @@ photocraft-testkit = { path = "crates/testkit" }
 # At the workspace's one craft-libs rev.
 craft-tablet = { git = "https://github.com/storytold/craft-libs", rev = "a7dccb62a08887643d84b1e85b37834d6ffc2de0", features = ["egui", "wayland", "wintab"] }
 photocraft-ipp = { path = "crates/ipp" }
+photocraft-autoedit = { path = "crates/autoedit" }
 
 # external
 # ICC colour management: the shared crate (replaces crates/cms; craft-libs#779).

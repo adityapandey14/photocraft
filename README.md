@@ -248,6 +248,30 @@ photocraft-cli mcp
 
 The desktop app also offers an authenticated, loopback-only control channel (`photocraft --control`) for inspecting UI state, driving tools with pointer events, and taking offscreen screenshots. Every image in this README was rendered that way. See [`docs/control-protocol.md`](docs/control-protocol.md).
 
+## Style Auto Edit
+
+Style Auto Edit learns how you edit and applies it to whole folders of photos. It learns from three sources, in any mix:
+
+- **Before and after pairs:** your originals and your edited versions, matched by file name.
+- **Reference photos:** finished photos whose look you want to match.
+- **Presets and lookup tables:** RAW Develop settings saved as `.xmp` or JSON, and `.cube`, `.3dl` or `.look` files you are licensed to use.
+
+```sh
+# Learn a style (writes one small JSON file)
+photocraft-cli autoedit learn --before ./originals --after ./edited --references ./looks --out wedding-style.json
+
+# Edit a folder in the background; the originals are never changed
+photocraft-cli autoedit run --style wedding-style.json --in ./shoot --out ./shoot-edited --recursive --jobs 4 --format jpg
+
+# Keep watching the folder and edit new photos as they arrive (every 30 seconds)
+photocraft-cli autoedit run --style wedding-style.json --in ./inbox --out ./inbox-edited --watch 30
+
+# See what is done, waiting or failed
+photocraft-cli autoedit status --out ./shoot-edited
+```
+
+Each photo is measured first (brightness, contrast, color balance, skin tones, sharpness, noise and a rough scene type), so a dark indoor shot and a bright beach shot get different corrections toward the same look. The edit is a RAW Develop Filter step, plus your lookup table if you gave one. The queue is saved in the output folder, so a stopped run picks up where it left off and a photo that changed is edited again. The learning is a small statistical model (weighted regression with per-scene corrections), not a neural network. See [`docs/style-auto-edit.md`](docs/style-auto-edit.md).
+
 ## Under the hood
 
 - **Engine first:** a pure-data document model and a command engine, with a thin egui UI on top. Layering is enforced at build time across 24 crates.
